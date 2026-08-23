@@ -1,0 +1,10 @@
+pandas>=2.2
+numpy>=1.26
+openpyxl>=3.1
+matplotlib>=3.8
+seaborn>=0.13
+reportlab>=4.1
+watchdog>=4.0
+requests>=2.31
+pyarrow>=15.0
+pytest>=8.0
