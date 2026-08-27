@@ -59,8 +59,6 @@ def _write_kpi_sheet(writer: pd.ExcelWriter, context: ReportContext) -> None:
         ("Début de période", str(kpis["period_start"])),
         ("Fin de période", str(kpis["period_end"])),
         ("Lignes couvertes", ", ".join(kpis["lines_covered"]) or "aucune"),
-        ("Taux de rework global", "Non disponible"),
-        ("Note taux de rework", kpis["rework_rate_note"]),
         ("Fichier CAUSES disponible", kpis["data_coverage"]["causes_diagnostic_available"]),
         ("Fichier QM_VALIDATION disponible", kpis["data_coverage"]["qm_validation_available"]),
         ("Fichier PRODUCTION_LOG disponible", kpis["data_coverage"]["production_log_available"]),
@@ -111,6 +109,9 @@ def _write_comparison_sheet(writer: pd.ExcelWriter, context: ReportContext) -> N
         else:
             frame.to_excel(writer, sheet_name=sheet_name, index=False, startrow=row_cursor)
         row_cursor += len(frame) + 3
+
+    if ws_created and context.comparison_reference_label:
+        writer.sheets[sheet_name].cell(row=2, column=1, value=context.comparison_reference_label)
 
     if not ws_created:
         df = pd.DataFrame([{"Information": "Aucune dimension comparable disponible."}])

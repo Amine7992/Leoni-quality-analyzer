@@ -133,3 +133,34 @@ def filter_by_period(df: pd.DataFrame, start: datetime | None, end: datetime | N
     if end is not None:
         mask &= df[date_column] <= pd.Timestamp(end)
     return df.loc[mask].copy()
+
+
+def last_batch(history_before_current: pd.DataFrame, tolerance: pd.Timedelta = pd.Timedelta(hours=1)) -> pd.DataFrame | None:
+    """Isole le dernier lot déjà intégré à l'historique (le "dernier
+    téléchargement"), utilisé comme référence pour la comparaison automatique
+    du mode `auto`.
+
+    `history_before_current` doit être l'historique tel que chargé AVANT
+    d'y ajouter le nouveau lot en cours de traitement (sinon le nouveau lot
+    se comparerait à lui-même). On se base sur `import_date` (horodatage posé
+    par `excel/data_cleaner.py` au moment où chaque fichier source est
+    nettoyé) plutôt que sur `create_time` : c'est la date d'INTÉGRATION dans
+    le système qui définit un "téléchargement", pas la date des évènements
+    eux-mêmes. Les 3 fichiers d'un même lot sont traités à quelques secondes
+    d'intervalle : `tolerance` regroupe tout ce qui est arrivé dans l'heure
+    précédant le `import_date` le plus récent connu, pour capturer le lot
+    entier même sur un gros fichier PRODUCTION_LOG plus long à nettoyer.
+
+    Retourne `None` s'il n'existe aucun lot précédent (première exécution)."""
+    if history_before_current is None or history_before_current.empty:
+        return None
+    if "import_date" not in history_before_current.columns:
+        return None
+
+    valid = history_before_current.dropna(subset=["import_date"])
+    if valid.empty:
+        return None
+
+    most_recent_import = valid["import_date"].max()
+    window_start = most_recent_import - tolerance
+    return valid.loc[valid["import_date"] >= window_start].copy()

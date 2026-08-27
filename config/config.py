@@ -57,8 +57,13 @@ EXCEL_SHEET_NAME = "Sheet1"
 FILE_TYPE_CAUSES = "CAUSES"                # ex-fichier "1" : cause du rework
 FILE_TYPE_QM = "QM_VALIDATION"             # ex-fichier "2" : contrôle qualité / destination
 FILE_TYPE_PRODUCTION_LOG = "PRODUCTION_LOG"  # ex-fichier "3" : volumétrie toutes machines/lignes
-FILE_TYPE_OK_PRODUCTS = "OK_PRODUCTS"      # futur 4e fichier (pas encore fourni)
 FILE_TYPE_UNKNOWN = "UNKNOWN"
+
+# Choix de conception assumé : le projet ne traite QUE les évènements REWORK
+# (câblages défectueux/KO), à partir de ces 3 types de fichiers. Les câblages
+# OK ne sont ni fournis ni requis (trop volumineux pour être intégrés au
+# dataset) : il n'existe volontairement aucun 4e type de fichier "produits
+# OK" ni aucune notion d'équilibrage OK/KO dans le système.
 
 # Colonnes distinctives = colonnes qui, si présentes, suffisent à
 # reconnaître le type (pas besoin que TOUTES les colonnes du fichier
@@ -67,13 +72,6 @@ FILE_TYPE_SIGNATURES = {
     FILE_TYPE_CAUSES: {"ErrorCode", "ErrorText"},
     FILE_TYPE_QM: {"QMUserName", "Route_Dest", "RouteStep_Dest"},
     FILE_TYPE_PRODUCTION_LOG: {"DispositionCode", "StartedQuantity", "CompletedQuantity"},
-    # TODO(OK_PRODUCTS) : le fichier réel n'a pas encore été fourni par LEPS.
-    # Ne PAS deviner de signature de colonnes ici tant que le fichier n'est pas
-    # reçu. Tant que cette entrée est absente/vide, le type OK_PRODUCTS ne sera
-    # jamais reconnu, ce qui est le comportement voulu (cf. §OK_PRODUCTS dans
-    # kpi_analyzer.py : le taux de rework global reste `None` avec une note
-    # explicite).
-    # FILE_TYPE_OK_PRODUCTS: {"???"},  # à compléter dès réception du fichier
 }
 
 # Colonnes communes attendues sur TOUS les fichiers rework (socle minimal
@@ -184,7 +182,11 @@ ANOMALY_MIN_SAMPLE_SIZE = 10  # ne pas déclencher d'anomalie sur un échantillo
 
 OLLAMA_MODEL_NAME = "llama3.2"  # à ajuster selon le modèle installé localement
 OLLAMA_BASE_URL = "http://localhost:11434"
-OLLAMA_TIMEOUT_SECONDS = 60
+# Mesuré sur un lot hebdomadaire réel (~3600 évènements) en inférence CPU (sans
+# GPU) : ~90s (prompt_eval + génération). 60s était trop court et provoquait un
+# timeout systématique ("Read timed out"). Marge conservée pour des lots plus
+# volumineux ou une machine plus chargée.
+OLLAMA_TIMEOUT_SECONDS = 240
 
 
 # ============================================================

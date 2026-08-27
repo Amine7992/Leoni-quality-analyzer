@@ -29,6 +29,7 @@ log = get_logger("reports.pdf_report")
 _STYLES = getSampleStyleSheet()
 _STYLES.add(ParagraphStyle(name="SectionTitle", parent=_STYLES["Heading1"], spaceBefore=14, spaceAfter=8))
 _STYLES.add(ParagraphStyle(name="SubTitle", parent=_STYLES["Heading2"], spaceBefore=10, spaceAfter=6))
+_STYLES.add(ParagraphStyle(name="TableCell", parent=_STYLES["BodyText"], fontSize=8, leading=10))
 
 _TABLE_STYLE = TableStyle([
     ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#2c3e50")),
@@ -112,7 +113,6 @@ def _build_kpi_section(context: ReportContext) -> list:
         ["Total évènements REWORK", str(kpis["total_rework_events"])],
         ["Numéros de série uniques", str(kpis["unique_order_numbers"])],
         ["Lignes couvertes", ", ".join(kpis["lines_covered"]) or "aucune"],
-        ["Taux de rework global", "Non disponible (voir note ci-dessous)"],
     ]
     table = Table(rows, colWidths=[6 * cm, 10 * cm])
     table.setStyle(TableStyle([
@@ -121,8 +121,6 @@ def _build_kpi_section(context: ReportContext) -> list:
         ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#ecf0f1")),
     ]))
     story.append(table)
-    story.append(Spacer(1, 6))
-    story.append(_note_paragraph(kpis["rework_rate_note"]))
     return story
 
 
@@ -137,6 +135,9 @@ def _build_comparison_section(context: ReportContext) -> list:
     if not context.comparison_available:
         story.append(_note_paragraph("Aucune comparaison demandée pour ce rapport (aucune période de référence fournie)."))
         return story
+
+    if context.comparison_reference_label:
+        story.append(_note_paragraph(context.comparison_reference_label))
 
     any_available = False
     for dimension, result in context.comparisons_by_dimension.items():
@@ -164,7 +165,16 @@ def _build_anomalies_section(context: ReportContext) -> list:
 
     rows = [["Priorité", "Dimension", "Valeur", "Variation", "Message"]]
     for a in context.anomalies:
-        rows.append([a["priority"], a["dimension"], str(a["value"]), f"{a['pct_diff']}%", a["message"]])
+        rows.append([
+            a["priority"],
+            a["dimension"],
+            Paragraph(str(a["value"]), _STYLES["TableCell"]),
+            f"{a['pct_diff']}%",
+            Paragraph(a["message"], _STYLES["TableCell"]),
+        ])
+    # Les cellules "Valeur" et "Message" sont des Paragraph (pas de simples
+    # chaînes) : c'est ce qui permet à reportlab de les retourner à la ligne
+    # à l'intérieur de la largeur de colonne, au lieu de déborder du tableau.
     table = Table(rows, repeatRows=1, colWidths=[2 * cm, 3 * cm, 3 * cm, 2 * cm, 7 * cm])
     table.setStyle(_TABLE_STYLE)
     story.append(table)

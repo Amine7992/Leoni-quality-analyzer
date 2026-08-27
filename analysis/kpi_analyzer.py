@@ -2,10 +2,12 @@
 """
 KPI globaux calculés sur la table REWORK unifiée.
 
-Point critique : sans le fichier OK_PRODUCTS (quantité totale produite,
-OK + rework), le taux de rework global (rework / production totale) est
-INCALCULABLE. On ne l'invente jamais : la clé `rework_rate_global` vaut
-`None` avec une note explicite tant que ce fichier n'est pas disponible.
+Choix de conception assumé : le projet ne traite QUE les évènements REWORK
+(câblages défectueux/KO). Les câblages OK ne sont ni fournis ni requis (trop
+volumineux pour être intégrés au dataset) : il n'existe donc aucune notion de
+taux de rework global (rework / production totale) ni d'équilibrage OK/KO
+dans ce module. Tous les KPI ci-dessous portent uniquement sur le volume et
+la répartition des évènements KO connus.
 """
 
 from __future__ import annotations
@@ -17,15 +19,9 @@ from utils.logger import get_logger
 
 log = get_logger("analysis.kpi_analyzer")
 
-OK_PRODUCTS_MISSING_NOTE = (
-    "Le taux de rework global ne peut pas être calculé : le fichier OK_PRODUCTS "
-    "(quantité totale produite, OK + rework) n'est pas encore disponible. "
-    "Seuls les évènements REWORK sont connus à ce jour."
-)
-
 
 def compute_global_kpis(df: pd.DataFrame, sources_present: list[str] | None = None, sources_missing: list[str] | None = None) -> dict:
-    """Calcule les KPI globaux disponibles avec les données actuelles.
+    """Calcule les KPI globaux disponibles à partir des évènements REWORK (KO).
 
     `sources_present`/`sources_missing` (types de fichiers du dernier lot
     fusionné) sont facultatifs et servent uniquement à documenter la
@@ -38,8 +34,6 @@ def compute_global_kpis(df: pd.DataFrame, sources_present: list[str] | None = No
         return {
             "available": False,
             "note": "Aucun évènement REWORK disponible pour calculer les KPI.",
-            "rework_rate_global": None,
-            "rework_rate_note": OK_PRODUCTS_MISSING_NOTE,
         }
 
     total_rework_events = len(df)
@@ -75,7 +69,4 @@ def compute_global_kpis(df: pd.DataFrame, sources_present: list[str] | None = No
         },
         "sources_present_last_batch": sources_present,
         "sources_missing_last_batch": sources_missing,
-        # Toujours None tant qu'OK_PRODUCTS n'est pas fourni : jamais de valeur inventée.
-        "rework_rate_global": None,
-        "rework_rate_note": OK_PRODUCTS_MISSING_NOTE,
     }

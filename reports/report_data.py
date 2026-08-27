@@ -28,8 +28,6 @@ class ReportContext:
     rework_by_production_machine: dict = field(default_factory=dict)
     rework_by_rew_station: dict = field(default_factory=dict)
     rework_by_line: dict = field(default_factory=dict)
-    production_volume_by_line: dict = field(default_factory=dict)
-    best_quality_rate_by_line: dict = field(default_factory=dict)
     rework_by_operator: dict = field(default_factory=dict)
     top_causes: dict = field(default_factory=dict)
     pareto_causes: dict = field(default_factory=dict)
@@ -37,6 +35,7 @@ class ReportContext:
     evolution_over_time: dict = field(default_factory=dict)
 
     comparison_available: bool = False
+    comparison_reference_label: str = ""  # explique l'origine de la période de référence (explicite ou dernier lot auto)
     comparisons_by_dimension: dict = field(default_factory=dict)
     anomalies: list[dict] = field(default_factory=list)
 

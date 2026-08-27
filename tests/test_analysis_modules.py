@@ -27,11 +27,12 @@ def test_operator_analyzer_excludes_anonymous_and_reports_coverage():
     assert result["coverage_rate_pct"] == 50.0
 
 
-def test_line_analyzer_quality_rate_always_unavailable():
+def test_line_analyzer_rework_count_by_line():
     df = _unified_sample()
-    result = line_analyzer.best_quality_rate_by_line(df)
-    assert result["available"] is False
-    assert result["ranking"] is None
+    result = line_analyzer.rework_count_by_line(df)
+    assert result["available"] is True
+    assert result["counts"]["MBC"] == 2
+    assert result["counts"]["PFX"] == 2
 
 
 def test_cause_analyzer_handles_missing_causes_file():

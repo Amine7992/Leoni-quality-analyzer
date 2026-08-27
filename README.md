@@ -15,14 +15,14 @@ fichier `.xlsx` déposé dans `input_reports/` est identifié **uniquement par
 l'ensemble de ses colonnes** (`excel/file_identifier.py`), lues à partir de la
 ligne 2 (la ligne 1 contient un titre libre "Rework Statistics - WebReports").
 
-Trois types de fichiers sont reconnus aujourd'hui :
+Trois types de fichiers sont reconnus, tous liés aux évènements REWORK
+(câblages **KO**, défectueux) :
 
 | Type | Contenu | Signature de colonnes |
 |---|---|---|
 | `CAUSES` | Cause du rework, saisie au poste REW | `ErrorCode`, `ErrorText` |
 | `QM_VALIDATION` | Contrôle qualité + destination de routage | `QMUserName`, `Route_Dest`, `RouteStep_Dest` |
 | `PRODUCTION_LOG` | Volumétrie toutes machines/lignes (dont MPB) | `DispositionCode`, `StartedQuantity`, `CompletedQuantity` |
-| `OK_PRODUCTS` (à venir) | Quantité totale produite (OK + rework) | *inconnue, non fournie — voir §OK_PRODUCTS* |
 
 ## Piège métier résolu : deux colonnes "Machine" distinctes
 
@@ -44,18 +44,22 @@ Stratégie de fusion (cf. docstring de `merge/data_merger.py` pour le détail) :
    sans date exploitable réintégrées telles quelles, comptabilisées dans
    `MergeStats`).
 
-## OK_PRODUCTS (fichier à venir)
+## Périmètre assumé : uniquement les câblages défectueux (KO)
 
-Sans ce fichier, le **taux de rework global** (rework / production totale)
-est **incalculable**. Il n'est jamais inventé : `kpi_analyzer` et
-`line_analyzer` retournent explicitement `None` avec une note dans la section
-"Données manquantes" du rapport. Dès réception du fichier réel :
+Les fichiers de câblages **OK** (non défectueux) sont volontairement
+**exclus du dataset/projet** : ils sont beaucoup trop volumineux pour être
+intégrés et ne sont pas nécessaires à l'objectif (historique et analyse des
+REWORK). Le système ne dépend d'aucun fichier "produits OK" et n'en traite
+aucun.
 
-1. Compléter `FILE_TYPE_SIGNATURES[FILE_TYPE_OK_PRODUCTS]` et
-   `EXPECTED_COLUMNS[FILE_TYPE_OK_PRODUCTS]` dans `config/config.py`.
-2. Étendre `merge/data_merger.py` pour intégrer cette 4e source.
-3. Retirer la valeur sentinelle `None` dans `kpi_analyzer.compute_global_kpis`
-   / `line_analyzer.best_quality_rate_by_line` et implémenter le calcul réel.
+Conséquence assumée, pas une limitation temporaire : il n'existe **aucune**
+notion d'équilibrage OK/KO ni de comptage des cas OK dans le code. Il n'y a
+donc pas de "taux de rework global" (rework / production totale) ni de "taux
+de qualité par ligne" — ces métriques nécessiteraient un volume de
+production OK que le projet ne cherche pas à obtenir. Chargement des
+données, fusion, historique, KPI, statistiques et rapports sont conçus dès
+le départ pour fonctionner uniquement à partir des évènements REWORK (KO)
+disponibles dans `CAUSES`, `QM_VALIDATION` et `PRODUCTION_LOG`.
 
 ## Installation
 
@@ -86,6 +90,17 @@ nom) est détecté, sa stabilité est vérifiée (`FILE_STABILITY_DELAY_SECONDS`
 puis il rejoint un lot dont le traitement se déclenche
 `BATCH_READY_DELAY_SECONDS` après le dernier fichier reçu.
 
+En mode `auto` uniquement, chaque nouveau lot traité est **automatiquement
+comparé au dernier lot déjà intégré à l'historique** (`history.rework_history
+.last_batch`, basé sur `import_date` : la date d'intégration de chaque
+fichier, pas la date des évènements eux-mêmes) - c'est ce qui alimente la
+détection d'anomalies (`anomaly/anomaly_detector.py`) sans action manuelle.
+Le premier lot jamais traité n'a évidemment rien à comparer (note explicite
+dans "Données manquantes"). Le mode `manual` reste, lui, sur une comparaison
+strictement optionnelle et explicite (`--compare-start`/`--compare-end`) :
+c'est toujours à l'appelant de désigner la période de référence, jamais une
+supposition automatique du "fichier le plus récent".
+
 Les rapports (Excel multi-onglets + PDF) sont générés dans
 `generated_reports/`, les graphiques dans `charts/`, et les fichiers sources
 sont archivés dans `archive_store/<date>/` après traitement. L'historique
@@ -98,14 +113,16 @@ persistant des évènements REWORK vit dans `data/rework_history.parquet`
 pytest
 ```
 
-38 tests couvrent : l'identification par colonnes (y compris cas ambigu et
+42 tests couvrent : l'identification par colonnes (y compris cas ambigu et
 inconnu), le nettoyage des données (dates, suppression des lignes sans
 numéro de série, provenance), la stratégie de fusion (aucune perte de ligne,
 non-confusion des deux colonnes Machine, modes dégradés à 1 ou 2 sources sur
 3), la persistance de l'historique (typage datetime préservé y compris après
-concaténation avec un historique vide), les KPI (taux de rework toujours
-`None` sans OK_PRODUCTS), et un pipeline de bout en bout avec de vrais
-fichiers `.xlsx` sur disque portant des noms de fichiers arbitraires.
+concaténation avec un historique vide), les KPI calculés uniquement à partir
+des évènements REWORK (KO) disponibles, la comparaison automatique du mode
+`auto` avec le dernier lot traité (et son absence au tout premier lot), et
+un pipeline de bout en bout avec de vrais fichiers `.xlsx` sur disque
+portant des noms de fichiers arbitraires.
 
 Le service Ollama est simulé indisponible dans les tests (déterminisme,
 vitesse, indépendance vis-à-vis de la machine d'exécution) ; le comportement
@@ -135,14 +152,11 @@ reports/                Rapports Excel multi-onglets + PDF complet
 archive/                Archivage des fichiers traités
 watcher/                Surveillance de input_reports/ + regroupement en lots
 main.py                  Orchestration (modes "manual" et "auto")
-tests/                   Suite pytest (35+ tests, DataFrames synthétiques)
+tests/                   Suite pytest (42 tests, DataFrames synthétiques)
 ```
 
 ## Ce qu'il reste à faire
 
-- **Recevoir le fichier OK_PRODUCTS réel** et l'intégrer (cf. section dédiée
-  ci-dessus) : c'est le seul chaînon manquant pour calculer le taux de
-  rework global et le taux de qualité par ligne.
 - Valider les seuils d'anomalies (`ANOMALY_REWORK_RATE_INCREASE_THRESHOLD_PCT`,
   `ANOMALY_MIN_SAMPLE_SIZE`) avec l'expérience terrain une fois plus de
   données réelles disponibles.

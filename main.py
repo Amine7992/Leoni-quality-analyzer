@@ -26,7 +26,7 @@ from archive.archive_manager import archive_batch
 from batch.batch_manager import build_batch, finalize_batch_checksums
 from comparison.comparison_engine import compare_counts_by_dimension
 from config import config
-from history.rework_history import append_events, filter_by_period, load_history
+from history.rework_history import append_events, filter_by_period, last_batch, load_history
 from merge.data_merger import merge_all_sources
 from models.analysis_batch import AnalysisBatch
 from reports.excel_report import generate_excel_report
@@ -84,15 +84,25 @@ def _generate_charts(context: ReportContext, merged_df: pd.DataFrame) -> dict:
         charts["Pareto des causes"] = chart_generator.generate_pareto_chart(
             context.pareto_causes.get("pareto"), output_name="pareto_causes.png",
         )
-    charts["OK vs REWORK"] = chart_generator.generate_ok_vs_rework_pie(None, None)  # OK_PRODUCTS indisponible
     return charts
 
 
-def run_pipeline(filepaths: list[Path], reference_start: datetime | None = None, reference_end: datetime | None = None) -> ReportContext | None:
+def run_pipeline(
+    filepaths: list[Path],
+    reference_start: datetime | None = None,
+    reference_end: datetime | None = None,
+    auto_compare_last_batch: bool = False,
+) -> ReportContext | None:
     """Exécute le pipeline complet sur une liste de fichiers : lecture,
     fusion, historisation, analyses, comparaison, anomalies, graphiques,
     IA, rapports, archivage. Retourne le ReportContext généré, ou None si
-    aucun fichier exploitable n'a été fourni."""
+    aucun fichier exploitable n'a été fourni.
+
+    `reference_start`/`reference_end` : comparaison à une période explicite
+    (mode `manual`, cf. --compare-start/--compare-end).
+    `auto_compare_last_batch` : si aucune période explicite n'est fournie,
+    compare automatiquement le lot courant au dernier lot déjà présent dans
+    l'historique (mode `auto`, cf. history.rework_history.last_batch)."""
     if not filepaths:
         log.info("Aucun fichier à traiter.")
         return None
@@ -111,6 +121,11 @@ def run_pipeline(filepaths: list[Path], reference_start: datetime | None = None,
         finalize_batch_checksums(batch)
         return None
 
+    # Capturé AVANT l'ajout du lot courant : c'est la référence possible pour
+    # la comparaison automatique (auto_compare_last_batch), qui ne doit
+    # jamais comparer le nouveau lot à lui-même.
+    history_before_current_batch = load_history()
+
     append_events(merged_df)
 
     context = ReportContext(
@@ -124,8 +139,6 @@ def run_pipeline(filepaths: list[Path], reference_start: datetime | None = None,
     context.rework_by_production_machine = machine_analyzer.rework_by_production_machine(merged_df)
     context.rework_by_rew_station = machine_analyzer.rework_by_rew_station(merged_df)
     context.rework_by_line = line_analyzer.rework_count_by_line(merged_df)
-    context.production_volume_by_line = line_analyzer.production_volume_by_line(merged_df)
-    context.best_quality_rate_by_line = line_analyzer.best_quality_rate_by_line(merged_df)
     context.rework_by_operator = operator_analyzer.rework_by_operator(merged_df)
     context.top_causes = cause_analyzer.top_causes(merged_df)
     context.pareto_causes = cause_analyzer.pareto_causes(merged_df)
@@ -136,6 +149,25 @@ def run_pipeline(filepaths: list[Path], reference_start: datetime | None = None,
     if reference_start is not None or reference_end is not None:
         full_history = load_history()
         reference_df = filter_by_period(full_history, reference_start, reference_end)
+        context.comparison_reference_label = (
+            f"Référence explicite demandée : "
+            f"{reference_start.strftime('%d/%m/%Y') if reference_start else '...'} -> "
+            f"{reference_end.strftime('%d/%m/%Y') if reference_end else '...'}."
+        )
+    elif auto_compare_last_batch:
+        reference_df = last_batch(history_before_current_batch)
+        if reference_df is not None and not reference_df.empty:
+            ref_start, ref_end = reference_df["create_time"].min(), reference_df["create_time"].max()
+            context.comparison_reference_label = (
+                f"Comparaison automatique (mode auto) avec le dernier lot traité : "
+                f"{ref_start.strftime('%d/%m/%Y')} -> {ref_end.strftime('%d/%m/%Y')} "
+                f"({len(reference_df)} évènements)."
+            )
+        else:
+            context.missing_data_notes.append(
+                "Comparaison automatique : aucun lot précédent dans l'historique "
+                "(probablement le tout premier lot traité)."
+            )
     context.comparison_available, context.comparisons_by_dimension = _build_comparisons(merged_df, reference_df)
     if context.comparison_available:
         anomaly_result = detect_all_anomalies(context.comparisons_by_dimension)
@@ -161,12 +193,10 @@ def run_pipeline(filepaths: list[Path], reference_start: datetime | None = None,
         ("Causes", context.top_causes),
         ("Pareto des causes", context.pareto_causes),
         ("Évolution temporelle", context.evolution_over_time),
-        ("Taux de qualité par ligne", context.best_quality_rate_by_line),
     ):
         context.add_missing_note_if_unavailable(label, result)
     if not context.kpis.get("available", True):
         context.missing_data_notes.append(f"KPI : {context.kpis.get('note')}")
-    context.missing_data_notes.append(context.kpis.get("rework_rate_note", kpi_analyzer.OK_PRODUCTS_MISSING_NOTE))
     for missing_type in merge_stats.sources_missing:
         context.missing_data_notes.append(f"Fichier {missing_type} absent de ce lot : certaines analyses sont dégradées.")
     if not context.ai_insight.available:
@@ -193,7 +223,7 @@ def run_manual(reference_start: datetime | None = None, reference_end: datetime 
 
 def run_auto() -> None:
     log.info("Mode automatique : surveillance de %s (Ctrl+C pour arrêter).", config.INPUT_DIR)
-    watcher = FileWatcher(on_batch_ready=lambda files: run_pipeline(files))
+    watcher = FileWatcher(on_batch_ready=lambda files: run_pipeline(files, auto_compare_last_batch=True))
     watcher.start()
     try:
         while True:

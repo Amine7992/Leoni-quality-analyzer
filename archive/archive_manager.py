@@ -21,7 +21,7 @@ def archive_file(excel_file: ExcelFile, archive_date: datetime | None = None) ->
     if excel_file.status in (FileStatus.ERROR, FileStatus.UNKNOWN_TYPE):
         log.warning(
             "Fichier %s non archivé (statut %s) : laissé dans %s pour investigation "
-            "(ex: futur fichier OK_PRODUCTS tant que sa signature n'est pas configurée).",
+            "(type de fichier non reconnu par FILE_TYPE_SIGNATURES).",
             excel_file.filename, excel_file.status, config.INPUT_DIR,
         )
         return None

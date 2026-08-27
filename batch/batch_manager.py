@@ -133,9 +133,14 @@ def build_batch(filepaths: list[Path]) -> AnalysisBatch:
 
 def finalize_batch_checksums(batch: AnalysisBatch) -> None:
     """À appeler après intégration réussie à l'historique : marque les fichiers du
-    lot comme traités dans le registre persistant."""
+    lot comme traités dans le registre persistant.
+
+    Appelée après `archive_batch()` dans le pipeline (main.py) : à ce stade,
+    un fichier correctement traité porte le statut ARCHIVED (archive_file()
+    l'écrase depuis VALIDATED). On accepte donc les deux statuts pour rester
+    correct que la fonction soit appelée avant ou après l'archivage."""
     registry = load_processed_checksums()
     for f in batch.files:
-        if f.status == FileStatus.VALIDATED and f.checksum:
+        if f.status in (FileStatus.VALIDATED, FileStatus.ARCHIVED) and f.checksum:
             mark_checksum_processed(registry, f.checksum, f.filename)
     save_processed_checksums(registry)

@@ -58,7 +58,7 @@ def test_full_pipeline_generates_reports_and_archives_files(input_files_on_disk)
 
     assert context is not None
     assert context.kpis["available"] is True
-    assert context.kpis["rework_rate_global"] is None  # jamais inventé sans OK_PRODUCTS
+    assert "rework_rate_global" not in context.kpis  # aucune notion de taux OK/KO dans le pipeline
 
     reports = list(config.REPORTS_DIR.glob("rapport_leoni_*.xlsx"))
     pdfs = list(config.REPORTS_DIR.glob("rapport_leoni_*.pdf"))
@@ -71,6 +71,12 @@ def test_full_pipeline_generates_reports_and_archives_files(input_files_on_disk)
     assert list(config.INPUT_DIR.glob("*.xlsx")) == []
     archived = list(config.ARCHIVE_DIR.rglob("*.xlsx"))
     assert len(archived) == 3
+
+    # Le registre de dédoublonnage doit être alimenté (statut ARCHIVED au moment
+    # de finalize_batch_checksums, pas VALIDATED : archive_batch() tourne avant).
+    import json
+    registry = json.loads(config.PROCESSED_FILES_LOG.read_text(encoding="utf-8"))
+    assert len(registry) == 3
 
 
 def test_pipeline_handles_unknown_file_without_crashing(temp_project_dirs, causes_df):
@@ -87,3 +93,56 @@ def test_pipeline_handles_unknown_file_without_crashing(temp_project_dirs, cause
     assert context is not None
     assert context.kpis["available"] is True
     # Le fichier inconnu ne doit jamais faire planter le pipeline.
+
+
+def _shift_dates(df: pd.DataFrame, days: int, date_columns: list[str]) -> pd.DataFrame:
+    shifted = df.copy()
+    for col in date_columns:
+        parsed = pd.to_datetime(shifted[col], format="%d-%m-%Y %H:%M:%S") + pd.Timedelta(days=days)
+        shifted[col] = parsed.dt.strftime("%d-%m-%Y %H:%M:%S")
+    return shifted
+
+
+def test_auto_mode_compares_new_batch_with_last_batch_automatically(
+    temp_project_dirs, causes_df, qm_df, production_df,
+):
+    """Reproduit le mode `auto` : deux lots successifs (deux "téléchargements"),
+    sans aucune date de référence fournie par l'appelant. Le 1er lot ne doit
+    avoir aucune comparaison (rien avant lui dans l'historique) ; le 2e lot
+    doit être automatiquement comparé au 1er (le "dernier lot")."""
+    config.INPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    week1_files = {
+        config.INPUT_DIR / "w1_causes.xlsx": causes_df,
+        config.INPUT_DIR / "w1_qm.xlsx": qm_df,
+        config.INPUT_DIR / "w1_production.xlsx": production_df,
+    }
+    for path, df in week1_files.items():
+        _write_leps_excel(df, path)
+
+    ctx1 = main_module.run_pipeline(list(week1_files.keys()), auto_compare_last_batch=True)
+    assert ctx1 is not None
+    assert ctx1.comparison_available is False  # rien avant le tout premier lot
+    assert any("aucun lot précédent" in note.lower() for note in ctx1.missing_data_notes)
+
+    week2_causes = _shift_dates(causes_df, days=7, date_columns=["CreateTime"])
+    week2_qm = _shift_dates(qm_df, days=7, date_columns=["CreateTime"])
+    week2_production = _shift_dates(production_df, days=7, date_columns=["StartTime", "CompleteTime", "CreateTime"])
+    week2_files = {
+        config.INPUT_DIR / "w2_causes.xlsx": week2_causes,
+        config.INPUT_DIR / "w2_qm.xlsx": week2_qm,
+        config.INPUT_DIR / "w2_production.xlsx": week2_production,
+    }
+    for path, df in week2_files.items():
+        _write_leps_excel(df, path)
+
+    ctx2 = main_module.run_pipeline(list(week2_files.keys()), auto_compare_last_batch=True)
+    assert ctx2 is not None
+    assert ctx2.comparison_available is True
+    assert "dernier lot traité" in ctx2.comparison_reference_label
+    assert ctx2.comparisons_by_dimension  # au moins une dimension comparée
+    route_comparison = ctx2.comparisons_by_dimension["route"]
+    assert route_comparison["available"] is True
+    # La référence utilisée doit être exactement le lot 1 (son nombre total
+    # d'évènements), pas une agrégation de tout l'historique cumulé.
+    assert route_comparison["comparison"]["reference_count"].sum() == ctx1.kpis["total_rework_events"]

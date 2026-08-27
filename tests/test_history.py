@@ -5,7 +5,7 @@ cahier des charges), et que la déduplication fonctionne correctement."""
 
 import pandas as pd
 
-from history.rework_history import append_events, deduplicate, load_history
+from history.rework_history import append_events, deduplicate, last_batch, load_history
 from merge.data_merger import merge_all_sources
 from models import rework_event
 from excel.data_cleaner import clean_dataframe
@@ -58,3 +58,37 @@ def test_deduplicate_keeps_most_recent_import():
     result = deduplicate(df)
     assert len(result) == 1
     assert result.iloc[0]["error_code"] == "E01_updated"
+
+
+def test_last_batch_returns_none_when_history_empty():
+    assert last_batch(pd.DataFrame(columns=["import_date"])) is None
+
+
+def test_last_batch_isolates_most_recent_import_only():
+    df = pd.DataFrame({
+        "order_number": ["SN_W1_A", "SN_W1_B", "SN_W2_A"],
+        # Lot 1 importé le 20/06 (2 fichiers à quelques secondes d'écart),
+        # lot 2 importé le 27/06 : last_batch() ne doit renvoyer que le lot 2.
+        "import_date": [
+            pd.Timestamp("2026-06-20 09:55:00"),
+            pd.Timestamp("2026-06-20 09:55:04"),
+            pd.Timestamp("2026-06-27 10:02:00"),
+        ],
+    })
+    result = last_batch(df)
+    assert list(result["order_number"]) == ["SN_W2_A"]
+
+
+def test_last_batch_groups_files_of_the_same_batch_within_tolerance():
+    df = pd.DataFrame({
+        "order_number": ["SN_CAUSES", "SN_QM", "SN_PRODUCTION"],
+        # 3 fichiers du même lot, traités à quelques secondes d'écart : tous
+        # doivent être considérés comme faisant partie du "dernier lot".
+        "import_date": [
+            pd.Timestamp("2026-06-27 10:02:00"),
+            pd.Timestamp("2026-06-27 10:02:03"),
+            pd.Timestamp("2026-06-27 10:02:09"),
+        ],
+    })
+    result = last_batch(df)
+    assert len(result) == 3

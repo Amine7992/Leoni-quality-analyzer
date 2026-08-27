@@ -34,26 +34,6 @@ def _save(fig, output_name: str) -> Path:
     return output_path
 
 
-def generate_ok_vs_rework_pie(ok_count: int | None, rework_count: int | None, output_name: str = "ok_vs_rework.png") -> Path | None:
-    """Camembert OK vs REWORK. Nécessite OK_PRODUCTS : retourne None tant que
-    ce fichier n'est pas disponible (ok_count est alors None)."""
-    if ok_count is None or rework_count is None:
-        log.info("Graphique OK vs REWORK non généré : OK_PRODUCTS indisponible.")
-        return None
-    if ok_count + rework_count == 0:
-        return None
-
-    fig, ax = plt.subplots(figsize=(6, 6))
-    ax.pie(
-        [ok_count, rework_count],
-        labels=["OK", "REWORK"],
-        autopct="%1.1f%%",
-        startangle=90,
-    )
-    ax.set_title("Répartition OK / REWORK")
-    return _save(fig, output_name)
-
-
 def generate_bar_chart(counts: pd.Series | None, title: str, xlabel: str, ylabel: str, output_name: str, top_n: int | None = 20) -> Path | None:
     """Graphique en barres générique (machine, ligne, opératrice, cause, série...)."""
     if counts is None or counts.empty:
