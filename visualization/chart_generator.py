@@ -24,6 +24,23 @@ log = get_logger("visualization.chart_generator")
 
 plt.rcParams["figure.autolayout"] = True
 
+# Palette qualitative partagée par tous les camemberts, pour rester visuellement
+# cohérente avec le bleu/rouge déjà utilisés sur les barres et le Pareto.
+_PIE_COLORS = [
+    "#3b6fa0", "#c0392b", "#e67e22", "#27ae60", "#8e44ad",
+    "#16a085", "#d35400", "#2c3e50", "#7f8c8d", "#2980b9",
+]
+
+
+def format_label(index_value) -> str:
+    """Aplatit une valeur d'index (simple ou tuple, ex: (error_code, error_text)
+    issu d'un groupby multi-colonnes) en libellé lisible pour un graphique.
+    Partagé avec dashboard/dashboard_generator.py pour éviter toute divergence
+    d'affichage entre les graphiques et les cartes du dashboard."""
+    if isinstance(index_value, tuple):
+        return " - ".join(str(v) for v in index_value if pd.notna(v))
+    return str(index_value)
+
 
 def _save(fig, output_name: str) -> Path:
     config.CHARTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -85,6 +102,58 @@ def generate_pareto_chart(pareto_df: pd.DataFrame | None, output_name: str = "pa
     ax2.axhline(80, color="grey", linestyle="--", linewidth=1)
 
     ax1.set_title("Pareto des causes de rework")
+    return _save(fig, output_name)
+
+
+def prepare_pie_data(counts: pd.Series | None, top_n: int | None = 8) -> list[dict] | None:
+    """Regroupe une répartition catégorielle (cause, ligne...) et calcule la
+    part (%) de chaque catégorie, avec la même couleur que celle utilisée par
+    `generate_pie_chart`. Les catégories au-delà de `top_n` sont regroupées
+    sous "Autres" pour rester lisible.
+
+    Source de vérité unique pour le camembert (PNG, sans libellés) et la
+    légende HTML affichée à côté (dashboard) : les deux doivent toujours
+    montrer exactement les mêmes libellés, valeurs et couleurs."""
+    if counts is None or counts.empty:
+        return None
+
+    data = counts.sort_values(ascending=False)
+    if top_n and len(data) > top_n:
+        others_total = data.iloc[top_n:].sum()
+        data = pd.concat([data.head(top_n), pd.Series({"Autres": others_total})])
+
+    total = data.sum()
+    return [
+        {
+            "label": format_label(idx),
+            "value": int(value),
+            "pct": (value / total * 100) if total else 0.0,
+            "color": _PIE_COLORS[i % len(_PIE_COLORS)],
+        }
+        for i, (idx, value) in enumerate(data.items())
+    ]
+
+
+def generate_pie_chart(counts: pd.Series | None, title: str, output_name: str, top_n: int | None = 8) -> Path | None:
+    """Camembert générique de répartition d'une dimension catégorielle (cause,
+    ligne...). Aucun libellé sur ou autour des parts (illisible dès qu'une
+    catégorie domine largement, cas fréquent sur les causes de rework) : les
+    libellés/valeurs correspondants sont affichés à côté, dans une légende
+    HTML construite à partir de `prepare_pie_data` (même couleurs, mêmes %)."""
+    items = prepare_pie_data(counts, top_n=top_n)
+    if not items:
+        log.info("Camembert '%s' non généré : aucune donnée.", title)
+        return None
+
+    fig, ax = plt.subplots(figsize=(7, 7))
+    ax.pie(
+        [item["value"] for item in items],
+        colors=[item["color"] for item in items],
+        startangle=90,
+        wedgeprops={"linewidth": 1, "edgecolor": "white"},
+    )
+    ax.set_title(title)
+    ax.axis("equal")
     return _save(fig, output_name)
 
 

@@ -26,6 +26,7 @@ from archive.archive_manager import archive_batch
 from batch.batch_manager import build_batch, finalize_batch_checksums
 from comparison.comparison_engine import compare_counts_by_dimension
 from config import config
+from dashboard.dashboard_generator import generate_dashboard, generate_error_dashboard, open_dashboard
 from history.rework_history import append_events, filter_by_period, last_batch, load_history
 from merge.data_merger import merge_all_sources
 from models.analysis_batch import AnalysisBatch
@@ -84,6 +85,16 @@ def _generate_charts(context: ReportContext, merged_df: pd.DataFrame) -> dict:
         charts["Pareto des causes"] = chart_generator.generate_pareto_chart(
             context.pareto_causes.get("pareto"), output_name="pareto_causes.png",
         )
+    if context.top_causes.get("available"):
+        charts["Répartition des causes (camembert)"] = chart_generator.generate_pie_chart(
+            context.top_causes.get("counts"),
+            "Répartition des causes de rework", "repartition_causes.png",
+        )
+    if context.rework_by_line.get("available"):
+        charts["Répartition par ligne (camembert)"] = chart_generator.generate_pie_chart(
+            context.rework_by_line.get("counts"),
+            "Répartition par ligne de production", "repartition_lignes.png",
+        )
     return charts
 
 
@@ -117,6 +128,15 @@ def run_pipeline(
 
     if merged_df.empty:
         log.warning("Lot %s : aucune donnée exploitable après fusion. Rapport non généré.", batch.batch_id)
+        # Le dashboard doit être généré AVANT archive_batch() : archive_file()
+        # écrase le statut de chaque fichier (-> ARCHIVED), y compris pour un
+        # fichier PROCESSED (doublon déjà connu) - on perdrait sinon la raison
+        # exacte ("déjà traité, ignoré") affichée dans le dashboard.
+        error_dashboard_path = generate_error_dashboard(
+            batch, "Aucune donnée exploitable après fusion des fichiers de ce lot "
+                   "(fichiers vides, mal formatés, ou de type non reconnu)."
+        )
+        open_dashboard(error_dashboard_path)
         archive_batch(batch.files)
         finalize_batch_checksums(batch)
         return None
@@ -208,10 +228,16 @@ def run_pipeline(
     generate_excel_report(context, excel_path)
     generate_pdf_report(context, pdf_path)
 
+    dashboard_path = generate_dashboard(context, pdf_path=pdf_path)
+    open_dashboard(dashboard_path)
+
     archive_batch(batch.files)
     finalize_batch_checksums(batch)
 
-    log.info("Pipeline terminé pour le lot %s. Rapports : %s / %s", batch.batch_id, excel_path.name, pdf_path.name)
+    log.info(
+        "Pipeline terminé pour le lot %s. Rapports : %s / %s. Dashboard : %s",
+        batch.batch_id, excel_path.name, pdf_path.name, dashboard_path.name,
+    )
     return context
 
 

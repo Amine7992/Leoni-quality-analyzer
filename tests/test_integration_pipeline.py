@@ -62,10 +62,21 @@ def test_full_pipeline_generates_reports_and_archives_files(input_files_on_disk)
 
     reports = list(config.REPORTS_DIR.glob("rapport_leoni_*.xlsx"))
     pdfs = list(config.REPORTS_DIR.glob("rapport_leoni_*.pdf"))
+    dashboards = list(config.REPORTS_DIR.glob("dashboard_leoni_*.html"))
     assert len(reports) == 1
     assert len(pdfs) == 1
     assert reports[0].stat().st_size > 0
     assert pdfs[0].stat().st_size > 0
+
+    # Le dashboard doit référencer le rapport PDF (bouton d'export) et
+    # reprendre les KPI déjà calculés, sans rien recalculer lui-même. Le
+    # rapport Excel continue d'être généré par le pipeline mais n'est plus
+    # exposé depuis le dashboard (bouton retiré).
+    assert len(dashboards) == 1
+    dashboard_html = dashboards[0].read_text(encoding="utf-8")
+    assert reports[0].name not in dashboard_html
+    assert pdfs[0].name in dashboard_html
+    assert str(context.kpis["total_rework_events"]) in dashboard_html
 
     # Les fichiers sources doivent avoir été archivés (déplacés hors de input_reports/)
     assert list(config.INPUT_DIR.glob("*.xlsx")) == []
@@ -93,6 +104,28 @@ def test_pipeline_handles_unknown_file_without_crashing(temp_project_dirs, cause
     assert context is not None
     assert context.kpis["available"] is True
     # Le fichier inconnu ne doit jamais faire planter le pipeline.
+
+
+def test_pipeline_generates_error_dashboard_when_no_exploitable_data(temp_project_dirs):
+    """Lot déposé mais entièrement inexploitable (aucun fichier reconnu) :
+    aucun rapport Excel/PDF ne doit être généré, mais un dashboard d'erreur
+    doit tout de même être produit pour informer l'utilisateur (au lieu
+    d'un échec silencieux)."""
+    config.INPUT_DIR.mkdir(parents=True, exist_ok=True)
+    bad_df = pd.DataFrame({"RandomColumn": [1, 2, 3], "Other": ["a", "b", "c"]})
+    bad_file = config.INPUT_DIR / "unrelated_file.xlsx"
+    _write_leps_excel(bad_df, bad_file)
+
+    context = main_module.run_pipeline([bad_file])
+
+    assert context is None
+    assert list(config.REPORTS_DIR.glob("rapport_leoni_*.xlsx")) == []
+    error_dashboards = list(config.REPORTS_DIR.glob("dashboard_leoni_*_erreur.html"))
+    assert len(error_dashboards) == 1
+    assert "Aucun rapport" in error_dashboards[0].read_text(encoding="utf-8")
+    # Un fichier de type inconnu n'est jamais archivé (cf. archive_manager.py) :
+    # il reste dans input_reports/ pour investigation manuelle.
+    assert bad_file.exists()
 
 
 def _shift_dates(df: pd.DataFrame, days: int, date_columns: list[str]) -> pd.DataFrame:

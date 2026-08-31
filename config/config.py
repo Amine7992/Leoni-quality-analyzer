@@ -202,3 +202,15 @@ ANONYMOUS_OPERATOR_VALUE = "Anonymous"
 
 # Valeur de DispositionCode qui signale une ligne de rework dans PRODUCTION_LOG.
 DISPOSITION_CODE_REWORK = "Rework"
+
+
+# ============================================================
+# 11. DASHBOARD
+# ============================================================
+
+# Si True, le dashboard HTML généré après chaque lot (cf.
+# dashboard/dashboard_generator.py) s'ouvre automatiquement dans le
+# navigateur par défaut du poste, juste après la génération des rapports
+# Excel/PDF. Désactivé dans les tests (tests/conftest.py) pour ne jamais
+# ouvrir de fenêtre de navigateur pendant une exécution automatisée.
+DASHBOARD_AUTO_OPEN = True

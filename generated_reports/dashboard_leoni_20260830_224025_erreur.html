@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard REWORK — lot ce931619d94e (erreur)</title>
+<style>
+:root {
+  --color-bg: #f4f6f9;
+  --color-surface: #ffffff;
+  --color-border: #e2e8f0;
+  --color-text: #1a2433;
+  --color-text-muted: #64748b;
+  --color-primary: #2c5b8a;
+  --color-primary-dark: #1e3f61;
+  --color-accent: #c0392b;
+  --color-success: #1e8a5f;
+  --color-warning: #e67e22;
+  --color-high: #c0392b;
+  --color-medium: #e67e22;
+  --color-low: #7f8c8d;
+  --radius: 12px;
+  --shadow: 0 1px 3px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.06);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+  line-height: 1.5;
+}
+
+.page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px 20px 60px;
+}
+
+header.app-header {
+  background: linear-gradient(135deg, var(--color-primary-dark), var(--color-primary));
+  color: #fff;
+  border-radius: var(--radius);
+  padding: 28px 32px;
+  margin-bottom: 24px;
+  box-shadow: var(--shadow);
+}
+
+header.app-header h1 {
+  margin: 0 0 6px;
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+header.app-header .meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  font-size: 0.9rem;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.banner {
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  margin-bottom: 20px;
+  font-size: 0.92rem;
+  border: 1px solid transparent;
+}
+
+.banner-warning {
+  background: #fff7ed;
+  border-color: #fed7aa;
+  color: #9a4a0a;
+}
+
+.banner-error {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.banner ul { margin: 6px 0 0; padding-left: 20px; }
+
+section { margin-bottom: 28px; }
+
+section > h2 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--color-primary-dark);
+  margin: 0 0 14px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--color-border);
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+}
+
+.kpi-card {
+  background: var(--color-surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 18px 20px;
+  border-left: 4px solid var(--color-primary);
+}
+
+.kpi-card .kpi-value {
+  font-size: 1.7rem;
+  font-weight: 700;
+  color: var(--color-primary-dark);
+  line-height: 1.2;
+}
+
+.kpi-card .kpi-label {
+  font-size: 0.82rem;
+  color: var(--color-text-muted);
+  margin-top: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.kpi-card .kpi-sub {
+  font-size: 0.82rem;
+  color: var(--color-text-muted);
+  margin-top: 6px;
+}
+
+.charts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 18px;
+}
+
+.chart-card {
+  background: var(--color-surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 14px;
+}
+
+.chart-card img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 6px;
+}
+
+.chart-card .chart-title {
+  font-weight: 600;
+  font-size: 0.88rem;
+  margin: 4px 4px 10px;
+  color: var(--color-text);
+}
+
+.two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+@media (max-width: 820px) {
+  .two-col { grid-template-columns: 1fr; }
+}
+
+.card {
+  background: var(--color-surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px 22px;
+}
+
+.ai-badge {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 3px 10px;
+  border-radius: 999px;
+  margin-bottom: 12px;
+}
+
+.ai-badge-llm { background: #e6f4ea; color: var(--color-success); }
+.ai-badge-fallback { background: #fef3e2; color: var(--color-warning); }
+
+.card h3 {
+  font-size: 0.9rem;
+  margin: 16px 0 6px;
+  color: var(--color-primary-dark);
+}
+
+.card h3:first-of-type { margin-top: 0; }
+
+.card ul { margin: 0; padding-left: 20px; }
+.card li { margin-bottom: 4px; }
+
+.anomaly-item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.anomaly-item:last-child { border-bottom: none; }
+
+.priority-pill {
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #fff;
+  padding: 2px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.priority-high { background: var(--color-high); }
+.priority-medium { background: var(--color-medium); }
+.priority-low { background: var(--color-low); }
+
+.muted { color: var(--color-text-muted); font-size: 0.9rem; }
+
+table.files-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+table.files-table th, table.files-table td {
+  text-align: left;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+table.files-table th {
+  color: var(--color-text-muted);
+  font-weight: 600;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.status-pill {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.status-ok { background: #e6f4ea; color: var(--color-success); }
+.status-warn { background: #fef3e2; color: var(--color-warning); }
+.status-error { background: #fef2f2; color: var(--color-high); }
+
+.export-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.export-bar a.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--color-primary);
+  color: #fff;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.9rem;
+  padding: 11px 20px;
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  transition: background 0.15s ease;
+}
+
+.export-bar a.btn:hover { background: var(--color-primary-dark); }
+.export-bar a.btn.btn-secondary { background: var(--color-accent); }
+.export-bar a.btn.btn-secondary:hover { background: #96271d; }
+
+footer.app-footer {
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  margin-top: 30px;
+}
+
+@media (max-width: 600px) {
+  header.app-header { padding: 20px; }
+  .page { padding: 16px 12px 40px; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="app-header">
+  <h1>LEONI Quality Analyzer — Dashboard REWORK</h1>
+  <div class="meta">
+    <span>Lot ce931619d94e</span>
+    <span>Généré le 30/08/2026 à 22:40</span>
+  </div>
+</header>
+<div class="banner banner-error">
+  <strong>Aucun rapport n'a pu être généré pour ce lot.</strong>
+  <p style="margin:8px 0 0;">Aucune donnée exploitable après fusion des fichiers de ce lot (fichiers vides, mal formatés, ou de type non reconnu).</p>
+</div>
+<section>
+  <h2>Détail des fichiers déposés</h2>
+  <div class="card"><table class="files-table">
+  <thead><tr><th>Fichier</th><th>Type détecté</th><th>Statut</th><th>Détail</th></tr></thead>
+  <tbody><tr>
+  <td>06-08 06-13 (1).xlsx</td>
+  <td>UNKNOWN</td>
+  <td><span class="status-pill status-ok">Traité</span></td>
+  <td>Déjà traité précédemment (identique à 06-08 06-13 (1).xlsx) : ignoré.</td>
+</tr><tr>
+  <td>06-08 06-13 (2).xlsx</td>
+  <td>UNKNOWN</td>
+  <td><span class="status-pill status-ok">Traité</span></td>
+  <td>Déjà traité précédemment (identique à 06-08 06-13 (2).xlsx) : ignoré.</td>
+</tr><tr>
+  <td>06-08 06-13 (3).xlsx</td>
+  <td>UNKNOWN</td>
+  <td><span class="status-pill status-ok">Traité</span></td>
+  <td>Déjà traité précédemment (identique à 06-08 06-13 (3).xlsx) : ignoré.</td>
+</tr></tbody>
+</table></div>
+</section>
+<footer class="app-footer">Déposez des fichiers .xlsx valides dans input_reports/ pour relancer une analyse.</footer>
+
+</div>
+</body>
+</html>

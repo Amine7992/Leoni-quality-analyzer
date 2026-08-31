@@ -100,6 +100,23 @@ def _disable_ollama_in_tests(monkeypatch):
     )
 
 
+@pytest.fixture(autouse=True)
+def _disable_dashboard_autoopen_in_tests(monkeypatch):
+    """Les tests exécutent run_pipeline() directement (cf.
+    test_integration_pipeline.py) : sans ce mock, chaque test ouvrirait une
+    vraie fenêtre de navigateur sur le poste qui exécute la suite. On
+    neutralise systématiquement l'ouverture automatique du dashboard.
+
+    main.py fait `from dashboard.dashboard_generator import open_dashboard`
+    (import par nom) : il faut donc patcher l'attribut sur les DEUX modules,
+    celui d'origine et celui où le nom a été importé, sinon le mock ne
+    s'applique pas à l'appel réellement effectué par run_pipeline()."""
+    import main as main_module
+    from dashboard import dashboard_generator
+    monkeypatch.setattr(dashboard_generator, "open_dashboard", lambda path: None)
+    monkeypatch.setattr(main_module, "open_dashboard", lambda path: None)
+
+
 @pytest.fixture
 def temp_project_dirs(tmp_path, monkeypatch):
     """Redirige tous les chemins de config vers un dossier temporaire, pour

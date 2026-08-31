@@ -23,8 +23,18 @@ from reportlab.platypus import (
 
 from reports.report_data import ReportContext
 from utils.logger import get_logger
+from visualization.chart_generator import prepare_pie_data
 
 log = get_logger("reports.pdf_report")
+
+# Pour chaque camembert du dashboard (cf. dashboard/dashboard_generator.py,
+# même mapping), la fonction qui retourne les décomptes source à partir du
+# ReportContext : permet de reconstruire dans le PDF la légende (couleurs/
+# libellés/%) absente de l'image PNG (volontairement non labellisée).
+_PIE_CHART_SOURCES = {
+    "Répartition des causes (camembert)": lambda context: context.top_causes.get("counts"),
+    "Répartition par ligne (camembert)": lambda context: context.rework_by_line.get("counts"),
+}
 
 _STYLES = getSampleStyleSheet()
 _STYLES.add(ParagraphStyle(name="SectionTitle", parent=_STYLES["Heading1"], spaceBefore=14, spaceAfter=8))
@@ -181,6 +191,31 @@ def _build_anomalies_section(context: ReportContext) -> list:
     return story
 
 
+def _pie_legend_table(context: ReportContext, name: str):
+    """Légende (pastille + libellé + valeur/%) pour un camembert du PDF,
+    construite à partir de la même source (`prepare_pie_data`) que la légende
+    HTML du dashboard, pour rester cohérente avec celle-ci."""
+    source = _PIE_CHART_SOURCES.get(name)
+    if source is None:
+        return None
+    items = prepare_pie_data(source(context))
+    if not items:
+        return None
+
+    data = [["", item["label"], f"{item['value']} ({item['pct']:.1f}%)"] for item in items]
+    table = Table(data, colWidths=[0.5 * cm, 10.5 * cm, 3.5 * cm])
+    style = [
+        ("FONTSIZE", (0, 0), (-1, -1), 8),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 2),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+    ]
+    for i, item in enumerate(items):
+        style.append(("BACKGROUND", (0, i), (0, i), colors.HexColor(item["color"])))
+    table.setStyle(TableStyle(style))
+    return table
+
+
 def _build_charts_section(context: ReportContext) -> list:
     available_charts = {name: path for name, path in context.charts.items() if path is not None}
     if not available_charts:
@@ -191,6 +226,10 @@ def _build_charts_section(context: ReportContext) -> list:
         try:
             story.append(Paragraph(name, _STYLES["SubTitle"]))
             story.append(Image(str(path), width=16 * cm, height=9 * cm, kind="proportional"))
+            legend = _pie_legend_table(context, name)
+            if legend is not None:
+                story.append(Spacer(1, 4))
+                story.append(legend)
             story.append(Spacer(1, 10))
         except Exception as exc:  # noqa: BLE001
             log.warning("Impossible d'insérer le graphique %s dans le PDF : %s", name, exc)
